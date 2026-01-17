@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Management System</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+    header {
+      background: #2c3e50;
+      color: white;
+      padding: 25px;
+      text-align: center;
+    }
+    header h1 { font-size: 2.2em; }
+    header p { opacity: 0.9; margin-top: 8px; }
+
+    .controls {
+      padding: 20px;
+      background: #f8f9fa;
+      text-align: center;
+      border-bottom: 1px solid #eee;
+    }
+    button {
+      padding: 12px 24px;
+      margin: 8px;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: all 0.3s;
+    }
+    .btn-primary { background: #3498db; color: white; }
+    .btn-success { background: #27ae60; color: white; }
+    .btn-danger { background: #e74c3c; color: white; }
+    button:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.2); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+    }
+    th {
+      background: #34495e;
+      color: white;
+      padding: 15px;
+      text-align: left;
+    }
+    td {
+      padding: 15px;
+      border-bottom: 1px solid #eee;
+    }
+    tr:hover { background: #f1f8ff; }
+    .actions i {
+      cursor: pointer;
+      margin: 0 8px;
+      font-size: 1.2em;
+      padding: 8px;
+      border-radius: 50%;
+      transition: 0.3s;
+    }
+    .edit { color: #f39c12; }
+    .delete { color: #e74c3c; }
+    .edit:hover { background: #fdf5e6; }
+    .delete:hover { background: #fadbd8; }
+
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    .modal-content {
+      background: white;
+      padding: 30px;
+      border-radius: 16px;
+      width: 400px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+    }
+    input, button {
+      width: 100%;
+      padding: 12px;
+      margin: 10px 0;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+    }
+    .close { float: right; font-size: 28px; cursor: pointer; }
+
+    .stats {
+      padding: 20px;
+      text-align: center;
+      font-size: 1.3em;
+      color: #2c3e50;
+    }
+    .average { font-weight: bold; color: #27ae60; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Student Management System</h1>
+      <p>Beautiful • Fast • Data Saved Forever</p>
+    </header>
+
+    <div class="controls">
+      <button class="btn-primary" onclick="openAddModal()">
+        Add New Student
+      </button>
+      <button class="btn-success" onclick="refreshTable()">
+        Refresh List
+      </button>
+      <button class="btn-danger" onclick="clearAll()">
+        Clear All Data
+      </button>
+    </div>
+
+    <div class="stats">
+      Total Students: <strong id="total">0</strong> | 
+      Average Score: <span class="average" id="average">0.00</span>
+    </div>
+
+    <table id="studentTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Name</th>
+          <th>Age</th>
+          <th>Score</th>
+          <th>Grade</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <!-- Students will appear here -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Add/Edit Modal -->
+  <div id="modal" class="modal">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal()">&times;</span>
+      <h2 id="modalTitle">Add New Student</h2>
+      <input type="text" id="name" placeholder="Full Name">
+      <input type="number" id="age" placeholder="Age" min="15" max="100">
+      <input type="number" id="score" placeholder="Score (0-100)" min="0" max="100" step="0.1">
+      <button class="btn-primary" onclick="saveStudent()">Save Student</button>
+    </div>
+  </div>
+
+  <script>
+    let students = JSON.parse(localStorage.getItem("students")) || [];
+    let editingIndex = -1; // -1 means adding new
+
+    // Load and display on start
+    document.addEventListener("DOMContentLoaded", () => {
+      renderTable();
+    });
+
+    function renderTable() {
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = "";
+
+      if (students.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#999; padding:40px;">
+          No students yet. Click "Add New Student" to begin!
+        </td></tr>`;
+        updateStats();
+        return;
+      }
+
+      students.forEach((student, index) => {
+        const row = document.createElement("tr");
+
+        const grade = student.score >= 90 ? "A" :
+                     student.score >= 80 ? "B" :
+                     student.score >= 70 ? "C" :
+                     student.score >= 60 ? "D" : "F";
+
+        row.innerHTML = `
+          <td>${index + 1}</td>
+          <td><strong>${student.name}</strong></td>
+          <td>${student.age}</td>
+          <td>${student.score}</td>
+          <td><strong style="color:${grade==='A'?'#27ae60':grade==='B'?'#3498db':grade==='C'?'#f39c12':grade==='D'?'#e67e22':'#e74c3c'}">${grade}</strong></td>
+          <td class="actions">
+            <i class="fas fa-edit edit" onclick="editStudent(${index})" title="Edit"></i>
+            <i class="fas fa-trash delete" onclick="deleteStudent(${index})" title="Delete"></i>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+
+      updateStats();
+    }
+
+    function updateStats() {
+      document.getElementById("total").textContent = students.length;
+      if (students.length > 0) {
+        const avg = students.reduce((sum, s) => sum + s.score, 0) / students.length;
+        document.getElementById("average").textContent = avg.toFixed(2);
+      }
+    }
+
+    function saveToStorage() {
+      localStorage.setItem("students", JSON.stringify(students));
+    }
+
+    function openAddModal() {
+      editingIndex = -1;
+      document.getElementById("modalTitle").textContent = "Add New Student";
+      document.getElementById("name").value = "";
+      document.getElementById("age").value = "";
+      document.getElementById("score").value = "";
+      document.getElementById("modal").style.display = "flex";
+    }
+
+    function editStudent(index) {
+      editingIndex = index;
+      const s = students[index];
+      document.getElementById("modalTitle").textContent = "Edit Student";
+      document.getElementById("name").value = s.name;
+      document.getElementById("age").value = s.age;
+      document.getElementById("score").value = s.score;
+      document.getElementById("modal").style.display = "flex";
+    }
+
+    function saveStudent() {
+      const name = document.getElementById("name").value.trim();
+      const age = parseInt(document.getElementById("age").value);
+      const score = parseFloat(document.getElementById("score").value);
+
+      if (!name || isNaN(age) || isNaN(score) || score < 0 || score > 100) {
+        alert("Please fill all fields correctly!");
+        return;
+      }
+
+      if (editingIndex === -1) {
+        students.push({ name, age, score });
+      } else {
+        students[editingIndex] = { name, age, score };
+      }
+
+      saveToStorage();
+      renderTable();
+      closeModal();
+    }
+
+    function deleteStudent(index) {
+      if (confirm(`Delete ${students[index].name}?`)) {
+        students.splice(index, 1);
+        saveToStorage();
+        renderTable();
+      }
+    }
+
+    function clearAll() {
+      if (confirm("Delete ALL students? This cannot be undone!")) {
+        students = [];
+        localStorage.removeItem("students");
+        renderTable();
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("modal").style.display = "none";
+    }
+
+    function refreshTable() {
+      renderTable();
+    }
+
+    // Close modal when clicking outside
+    window.onclick = function(e) {
+      const modal = document.getElementById("modal");
+      if (e.target === modal) closeModal();
+    }
+  </script>
+</body>
+</html>
